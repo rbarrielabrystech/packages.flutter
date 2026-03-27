@@ -29,13 +29,21 @@ jobs:
 
           CHANGED_FILES=$(git diff --name-only "$BASE_SHA"..HEAD -- \
             '**requirements*.txt' '**pyproject.toml' '**poetry.lock' \
-            '**Pipfile.lock' '**uv.lock' '**setup.py' '**setup.cfg' 2>/dev/null || true)
+            '**Pipfile.lock' '**uv.lock' '**setup.py' '**setup.cfg')
 
           for f in $CHANGED_FILES; do
             [ -f "$f" ] || continue
 
-            if grep -qiE 'litellm[>=!~]' "$f"; then
-              if grep -qE 'litellm==1\.78\.2' "$f"; then
+            # Detect any mention of the litellm package across common formats
+            if grep -qiE '(^|[^[:alnum:]_])litellm([^[:alnum:]_]|$)' "$f"; then
+              # Block immediately if compromised versions are present, even if a safe pin also exists
+              if grep -qiE 'litellm[[:space:]]*==[[:space:]]*1\.(82\.7|82\.8)' "$f"; then
+                echo "BLOCKED: $f contains compromised litellm version (1.82.7/1.82.8)"
+                echo "  litellm 1.82.7/1.82.8 are compromised (TeamPCP, Mar 2026)"
+                echo "  Pin to litellm==1.78.2 or remove the dependency"
+                grep -n 'litellm' "$f" || true
+                BLOCKED=1
+              elif grep -qiE 'litellm[[:space:]]*==[[:space:]]*1\.78\.2' "$f"; then
                 echo "OK: $f has litellm pinned to safe version 1.78.2"
               else
                 echo "BLOCKED: $f contains litellm dependency NOT pinned to ==1.78.2"
